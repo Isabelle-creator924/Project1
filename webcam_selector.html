@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1">
+	<title>Webcam Selector</title>
+	<style>
+		:root{
+			--bg:#0b0f14;
+			--panel:#0f1720;
+			--muted:#9aa6b2;
+			--accent:#e10600;
+			--success:#2ecc71
+		}
+		html,body{
+			height:100%;
+			margin:0;
+			font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial
+		}
+		body{
+			background:linear-gradient(180deg,#071018 0%, #0b1220 100%);
+			color:#e6eef6;
+			padding:32px 24px;
+			display:flex;
+			align-items:center;
+			justify-content:center;
+			min-height:100vh
+		}
+		.container{
+			width:100%;
+			max-width:900px
+		}
+		header{
+			text-align:center;
+			margin-bottom:40px
+		}
+		h1{
+			margin:0 0 8px 0;
+			font-size:2rem;
+			letter-spacing:0.4px;
+			font-weight:700
+		}
+		.subtitle{
+			color:var(--muted);
+			font-size:1rem;
+			margin:0
+		}
+
+		.status{
+			display:flex;
+			align-items:center;
+			gap:8px;
+			padding:12px 16px;
+			border-radius:8px;
+			margin-bottom:24px;
+			font-size:0.9rem;
+			background:rgba(46, 204, 113, 0.1);
+			color:#2ecc71;
+			border:1px solid rgba(46, 204, 113, 0.3)
+		}
+		.status.loading{
+			background:rgba(225, 6, 0, 0.1);
+			color:#e10600;
+			border-color:rgba(225, 6, 0, 0.3)
+		}
+		.status.error{
+			background:rgba(200, 30, 30, 0.15);
+			color:#ff6b6b;
+			border-color:rgba(200, 30, 30, 0.3)
+		}
+		.status-dot{
+			width:8px;
+			height:8px;
+			border-radius:50%;
+			background:currentColor;
+			animation:pulse 2s infinite
+		}
+		@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.5}}
+
+		.cameras-grid{
+			display:grid;
+			grid-template-columns:repeat(auto-fit, minmax(280px, 1fr));
+			gap:16px;
+			margin-bottom:32px
+		}
+
+		.camera-card{
+			background:linear-gradient(180deg, rgba(255,255,255,0.05), transparent);
+			border:2px solid rgba(255,255,255,0.08);
+			border-radius:12px;
+			padding:20px;
+			cursor:pointer;
+			transition:all 0.3s ease;
+			position:relative;
+			overflow:hidden
+		}
+		.camera-card:hover{
+			background:linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02));
+			border-color:rgba(225, 6, 0, 0.4);
+			transform:translateY(-2px)
+		}
+		.camera-card input[type="radio"]{
+			position:absolute;
+			opacity:0
+		}
+		.camera-card.selected{
+			background:linear-gradient(180deg, rgba(225, 6, 0, 0.15), rgba(225, 6, 0, 0.08));
+			border-color:var(--accent);
+			box-shadow:0 0 20px rgba(225, 6, 0, 0.2)
+		}
+		.camera-card.selected::before{
+			content:'✓';
+			position:absolute;
+			top:12px;
+			right:12px;
+			width:24px;
+			height:24px;
+			background:var(--accent);
+			border-radius:50%;
+			display:flex;
+			align-items:center;
+			justify-content:center;
+			font-weight:700;
+			color:#fff;
+			font-size:14px
+		}
+
+		.camera-label{
+			display:block;
+			cursor:pointer
+		}
+
+		.camera-index{
+			font-size:1.5rem;
+			font-weight:700;
+			color:var(--accent);
+			margin-bottom:12px;
+			letter-spacing:0.05em
+		}
+
+		.camera-info{
+			display:grid;
+			gap:12px
+		}
+
+		.info-row{
+			display:flex;
+			justify-content:space-between;
+			align-items:center;
+			padding:8px 0;
+			border-bottom:1px solid rgba(255,255,255,0.05)
+		}
+		.info-row:last-child{
+			border-bottom:none
+		}
+
+		.info-label{
+			color:var(--muted);
+			font-size:0.85rem;
+			text-transform:uppercase;
+			letter-spacing:0.05em;
+			font-weight:600
+		}
+
+		.info-value{
+			font-size:0.95rem;
+			font-weight:500;
+			text-align:right
+		}
+
+		.info-value.brand{
+			color:var(--accent);
+			font-weight:600
+		}
+
+		.preview-btn{
+			margin-top:12px;
+			padding:8px 12px;
+			background:rgba(225, 6, 0, 0.1);
+			border:1px solid var(--accent);
+			color:var(--accent);
+			border-radius:6px;
+			font-size:0.85rem;
+			cursor:pointer;
+			transition:all 0.2s ease
+		}
+		.preview-btn:hover{
+			background:var(--accent);
+			color:#fff
+		}
+
+		.action-buttons{
+			display:flex;
+			gap:12px;
+			justify-content:center;
+			margin-top:40px
+		}
+
+		button{
+			padding:12px 32px;
+			border:none;
+			border-radius:8px;
+			font-size:1rem;
+			font-weight:600;
+			cursor:pointer;
+			transition:all 0.3s ease
+		}
+
+		.btn-primary{
+			background:var(--accent);
+			color:#fff;
+			min-width:140px
+		}
+		.btn-primary:hover{
+			background:#cc0500;
+			transform:scale(1.02)
+		}
+		.btn-primary:disabled{
+			opacity:0.5;
+			cursor:not-allowed;
+			transform:scale(1)
+		}
+
+		.btn-secondary{
+			background:transparent;
+			color:var(--muted);
+			border:1px solid rgba(255,255,255,0.1);
+			min-width:100px
+		}
+		.btn-secondary:hover{
+			background:rgba(255,255,255,0.05);
+			color:#e6eef6;
+			border-color:rgba(255,255,255,0.2)
+		}
+
+		.empty-state{
+			text-align:center;
+			padding:60px 20px;
+			color:var(--muted)
+		}
+		.empty-state-icon{
+			font-size:3rem;
+			margin-bottom:16px
+		}
+
+		@media(max-width:768px){
+			.cameras-grid{
+				grid-template-columns:1fr
+			}
+			h1{
+				font-size:1.5rem
+			}
+		}
+	</style>
+</head>
+<body>
+	<div class="container">
+		<header>
+			<h1>📹 Webcam Selector</h1>
+			<p class="subtitle">Choose which camera to use for the smart mirror</p>
+		</header>
+
+		<div class="status loading" id="statusMsg">
+			<span class="status-dot"></span>
+			<span>Scanning available cameras...</span>
+		</div>
+
+		<div class="cameras-grid" id="camerasGrid">
+			<div class="empty-state">
+				<div class="empty-state-icon">🔍</div>
+				<p>Scanning cameras...</p>
+			</div>
+		</div>
+
+		<div class="action-buttons">
+			<button class="btn-primary" id="selectBtn" onclick="selectCamera()" disabled>Use Selected</button>
+			<button class="btn-secondary" onclick="goBack()">Cancel</button>
+		</div>
+	</div>
+
+	<script>
+		let selectedCamera = null;
+		const statusMsg = document.getElementById('statusMsg');
+		const camerasGrid = document.getElementById('camerasGrid');
+		const selectBtn = document.getElementById('selectBtn');
+
+		async function loadCameras() {
+			try {
+				const response = await fetch('/api/cameras');
+				if (!response.ok) throw new Error('Failed to load cameras');
+				const cameras = await response.json();
+				
+				if (!cameras || !Array.isArray(cameras.cameras) || cameras.cameras.length === 0) {
+					statusMsg.className = 'status error';
+					statusMsg.innerHTML = '⚠️ <span>No cameras found</span>';
+					camerasGrid.innerHTML = `
+						<div class="empty-state" style="grid-column: 1/-1;">
+							<div class="empty-state-icon">📹</div>
+							<p>No usable cameras detected</p>
+						</div>
+					`;
+					return;
+				}
+
+				const current = cameras.current_camera_index;
+				const list = cameras.cameras || [];
+				statusMsg.className = 'status';
+				statusMsg.innerHTML = `✓ <span>Found ${list.length} camera${list.length > 1 ? 's' : ''}</span>`;
+
+				camerasGrid.innerHTML = list.map((camera, idx) => `
+					<label class="camera-label">
+						<div class="camera-card" onclick="selectCameraCard(${camera.index}, this)" id="card-${camera.index}">
+							<input type="radio" name="camera" value="${camera.index}" style="display:none;">
+							
+							<div class="camera-index">${escapeHtml(camera.friendly_name || camera.stable_name)}</div>
+							
+							<div class="camera-info">
+								<div class="info-row">
+									<span class="info-label">Stable name</span>
+									<span class="info-value">${escapeHtml(camera.stable_name)}</span>
+								</div>
+								<div class="info-row">
+									<span class="info-label">Device</span>
+									<span class="info-value" style="max-width:140px; text-align:right; word-break:break-word;">${escapeHtml(camera.device_name || 'Unknown Device')}</span>
+								</div>
+								<div class="info-row">
+									<span class="info-label">Index</span>
+									<span class="info-value">${camera.index}</span>
+								</div>
+								<div class="info-row">
+									<span class="info-label">FPS</span>
+									<span class="info-value">${camera.fps}</span>
+								</div>
+								<div class="info-row">
+									<span class="info-label">Friendly name</span>
+									<span class="info-value">${escapeHtml(camera.friendly_name || 'Not set')}</span>
+								</div>
+							</div>
+							<button class="preview-btn" onclick="event.stopPropagation(); renameCamera(${camera.index})">Rename</button>
+						</div>
+					</label>
+				`).join('');
+
+				// Select the currently used camera by default if present
+				if (typeof current === 'number') {
+					selectedCamera = current;
+					const currentCard = document.getElementById(`card-${current}`);
+					if (currentCard) {
+						currentCard.classList.add('selected');
+						selectBtn.disabled = false;
+					}
+				}
+				if (selectedCamera === null && list.length > 0) {
+					selectedCamera = list[0].index;
+					const firstCard = document.getElementById(`card-${list[0].index}`);
+					firstCard.classList.add('selected');
+					selectBtn.disabled = false;
+				}
+			} catch (error) {
+				console.error(error);
+				statusMsg.className = 'status error';
+				statusMsg.innerHTML = `⚠️ <span>Error: ${error.message}</span>`;
+			}
+		}
+
+		function selectCameraCard(index, element) {
+			// Remove previous selection
+			document.querySelectorAll('.camera-card').forEach(card => card.classList.remove('selected'));
+			
+			// Add selection to clicked card
+			element.classList.add('selected');
+			selectedCamera = index;
+			selectBtn.disabled = false;
+		}
+
+		async function renameCamera(index) {
+			const friendlyName = prompt('Enter a friendly name for this camera:');
+			if (!friendlyName) {
+				return;
+			}
+
+			try {
+				const response = await fetch(`/api/cameras/${index}/name`, {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ friendly_name: friendlyName })
+				});
+
+				if (!response.ok) {
+					const error = await response.json().catch(() => ({}));
+					throw new Error(error.detail || 'Unable to save friendly name');
+				}
+
+				statusMsg.className = 'status';
+				statusMsg.innerHTML = `✓ <span>Friendly name saved</span>`;
+				loadCameras();
+			} catch (error) {
+				console.error(error);
+				statusMsg.className = 'status error';
+				statusMsg.innerHTML = `⚠️ <span>${error.message}</span>`;
+			}
+		}
+
+		async function selectCamera() {
+			if (selectedCamera === null) {
+				alert('Please select a camera');
+				return;
+			}
+
+			selectBtn.disabled = true;
+			selectBtn.textContent = 'Saving...';
+
+			try {
+				const response = await fetch('/api/select-camera', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ camera_index: selectedCamera })
+				});
+
+				if (!response.ok) throw new Error('Failed to save camera selection');
+				
+				statusMsg.className = 'status';
+				statusMsg.innerHTML = '✓ <span>Camera selection saved!</span>';
+				
+				// Redirect after a short delay
+				setTimeout(() => {
+					window.location.href = '/';
+				}, 800);
+			} catch (error) {
+				console.error(error);
+				statusMsg.className = 'status error';
+				statusMsg.innerHTML = `⚠️ <span>Error: ${error.message}</span>`;
+				selectBtn.disabled = false;
+				selectBtn.textContent = 'Use Selected';
+			}
+		}
+
+		function goBack() {
+			window.location.href = '/';
+		}
+
+		function escapeHtml(s) {
+			const div = document.createElement('div');
+			div.textContent = s;
+			return div.innerHTML;
+		}
+
+		// Load cameras on page load
+		loadCameras();
+	</script>
+</body>
+</html>

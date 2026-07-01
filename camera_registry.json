@@ -1,0 +1,22 @@
+{
+  "Camera Device 0": {
+    "stable_name": "Primary Camera",
+    "device_index": 0,
+    "device_name": "Camera Device 0",
+    "first_detected": 1782133575.9717042,
+    "friendly_name": "Computer Webcam"
+  },
+  "Camera Device 1": {
+    "stable_name": "Secondary Camera",
+    "device_index": 1,
+    "device_name": "Camera Device 1",
+    "first_detected": 1782133576.2676184,
+    "friendly_name": "Logitech Brio 4K"
+  },
+  "Camera Device 2": {
+    "stable_name": "Tertiary Camera",
+    "device_index": 2,
+    "device_name": "Camera Device 2",
+    "first_detected": 1782133576.7737586
+  }
+}

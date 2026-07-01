@@ -1,0 +1,215 @@
+
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1">
+	<title>Jumping Jacks — Leaderboard</title>
+	<style>
+		:root{--bg:#0b0f14;--panel:#0f1720;--muted:#9aa6b2;--accent:#e10600;--gold:#ffd700}
+		html,body{height:100%;margin:0;font-family:Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial}
+		body{background:linear-gradient(180deg,#071018 0%, #0b1220 100%);color:#e6eef6;padding:24px;display:flex;align-items:flex-start;justify-content:center}
+		.wrap{width:980px;max-width:96%;}
+		header{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+		h1{margin:0;font-size:1.25rem;letter-spacing:0.4px}
+		.meta{color:var(--muted);font-size:0.9rem}
+
+		.controls{display:flex;gap:8px}
+		button{background:transparent;border:1px solid rgba(255,255,255,0.06);color:inherit;padding:8px 12px;border-radius:8px;cursor:pointer}
+		button.primary{background:var(--accent);border-color:var(--accent);font-weight:600}
+		button.danger{background:#2b1111;border-color:#5a1e1e}
+
+		.board{display:flex;gap:18px}
+
+		/* Podium */
+		.podium{flex:0 0 460px;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:18px;border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+		.podium-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end}
+		.seat{background:rgba(255,255,255,0.05);padding:14px;border-radius:14px;color:#e6eef6;min-height:180px;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;border:1px solid rgba(255,255,255,0.08)}
+		.seat .pos{font-size:0.8rem;color:var(--muted);letter-spacing:0.08em;text-transform:uppercase}
+		.seat .name{font-weight:700;font-size:1rem}
+		.seat .count{font-size:1.75rem;font-weight:800;margin:0}
+		.seat .bar-outer{width:100%;height:120px;background:rgba(255,255,255,0.08);border-radius:12px;overflow:hidden;display:flex;align-items:flex-end}
+		.seat .bar-inner{width:100%;border-radius:12px 12px 0 0;transition:height 0.3s ease}
+		.seat:nth-child(1) .bar-inner{background:linear-gradient(180deg,#ffd700,#f2c94c)}
+		.seat:nth-child(2) .bar-inner{background:linear-gradient(180deg,#63b3ff,#2b6cb0)}
+		.seat:nth-child(3) .bar-inner{background:linear-gradient(180deg,#f687b3,#d53f8c)}
+		.seat:nth-child(4) .bar-inner{background:linear-gradient(180deg,#38b2ac,#2c7a7b)}
+		.seat:nth-child(5) .bar-inner{background:linear-gradient(180deg,#ed8936,#dd6b20)}
+		.podium .no-data{color:var(--muted);padding:18px;grid-column:1/-1;text-align:center}
+
+		/* Table */
+		.list{flex:1;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,0.03);}
+		table{width:100%;border-collapse:collapse;color:#e6eef6}
+		th,td{padding:10px;text-align:left}
+		thead th{color:var(--muted);font-size:0.85rem;border-bottom:1px solid rgba(255,255,255,0.03)}
+		tbody tr{border-bottom:1px solid rgba(255,255,255,0.02)}
+		.rank{width:48px;font-weight:700}
+		.kid{width:1fr}
+		.countcell{width:88px;text-align:right;font-weight:700}
+		.row-actions{width:120px;text-align:right}
+		.small{font-size:0.85rem;color:var(--muted)}
+
+		@media(max-width:880px){.board{flex-direction:column}.podium{order:2}}
+	</style>
+</head>
+<body>
+	<div class="wrap">
+		<header>
+			<div>
+				<h1>Jumping Jacks — Leaderboard</h1>
+				<div class="meta">Auto-refreshes every second — Data: <span class="small">/counts</span></div>
+			</div>
+			<div class="controls">
+				<button id="refreshBtn">Refresh</button>
+				<button id="resetAll" class="danger">Reset All</button>
+				<button id="cameraBtn" onclick="window.location.href='/webcam-selector'">Select Camera</button>
+			</div>
+		</header>
+
+		<section class="board">
+			<aside class="podium" aria-hidden>
+				<div class="podium-grid" id="podium-grid">
+					<div class="no-data">No kids tracked yet</div>
+				</div>
+			</aside>
+
+			<div class="list">
+				<table id="leaderboard" aria-live="polite">
+					<thead>
+						<tr><th class="rank">#</th><th class="kid">Kid</th><th class="countcell">Count</th><th class="row-actions">Actions</th></tr>
+					</thead>
+					<tbody>
+						<tr><td colspan="4">Loading…</td></tr>
+					</tbody>
+				</table>
+			</div>
+		</section>
+	</div>
+
+	<script>
+		const tbody = document.querySelector('#leaderboard tbody');
+		const podiumGrid = document.getElementById('podium-grid');
+		const refreshBtn = document.getElementById('refreshBtn');
+		const resetAllBtn = document.getElementById('resetAll');
+
+		function escapeHtml(s){ return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"})[c]); }
+
+		async function fetchCounts(){
+			try{
+				const res = await fetch('/counts', {cache:'no-store'});
+				if(!res.ok) throw new Error('Network');
+				const data = await res.json();
+				render(data || []);
+			}catch(err){
+				tbody.innerHTML = '<tr><td colspan="4">Unable to load data</td></tr>';
+			}
+		}
+
+		function render(items){
+			if(!Array.isArray(items) || items.length===0){
+				tbody.innerHTML = '<tr><td colspan="4">No data</td></tr>';
+				podiumGrid.innerHTML = '<div class="no-data">No kids tracked yet</div>';
+				return;
+			}
+
+			// ensure numbers
+			items.forEach(it=> it.count = Number(it.count||0));
+
+			items.sort((a,b)=> b.count - a.count);
+
+			const maxCount = items[0]?.count || 1;
+			// populate podium cards sorted by count
+			podiumGrid.innerHTML = items.map((it, idx) => {
+				const kidName = escapeHtml(it.kid || (`Kid ${it.id ?? idx}`));
+				const barHeight = Math.max(10, Math.round((it.count / maxCount) * 100));
+				return `
+					<div class="seat" data-rank="${idx + 1}">
+						<div class="pos">#${idx + 1}</div>
+						<div class="bar-outer"><div class="bar-inner" style="height:${barHeight}%"></div></div>
+						<div class="name">${kidName}</div>
+						<div class="count">${it.count}</div>
+					</div>`;
+			}).join('');
+
+			// table rows
+			const rows = items.map((it, idx)=>{
+				const id = it.id ?? idx;
+				return `
+					<tr data-kid="${id}">
+						<td class="rank">${idx+1}</td>
+						<td class="kid">${escapeHtml(it.kid || ('Kid '+id))}</td>
+						<td class="countcell">${it.count}</td>
+						<td class="row-actions">
+							<button data-kid="${id}" class="assign-btn">Assign</button>
+							<button data-kid="${id}" class="reset-btn">Reset</button>
+						</td>
+					</tr>`;
+			}).join('');
+
+			tbody.innerHTML = rows;
+
+			// attach per-row action handlers
+			document.querySelectorAll('.reset-btn').forEach(btn=>{
+				btn.addEventListener('click', async ()=>{
+					const kid = btn.getAttribute('data-kid');
+					btn.disabled = true;
+					try{
+						const r = await fetch('/reset', {method:'POST',headers:{'Content-Type':'application/json'}, body: JSON.stringify({kid: Number(kid)})});
+						if(!r.ok) throw new Error('reset failed');
+						await fetchCounts();
+					}catch(e){
+						alert('Reset failed');
+					}finally{ btn.disabled = false; }
+				})
+			});
+
+			document.querySelectorAll('.assign-btn').forEach(btn=>{
+				btn.addEventListener('click', ()=>assignName(btn.getAttribute('data-kid')));
+			});
+
+			document.querySelectorAll('#leaderboard tbody tr').forEach(row=>{
+				row.addEventListener('contextmenu', evt=>{
+					evt.preventDefault();
+					assignName(row.getAttribute('data-kid'));
+				});
+			});
+		}
+
+		refreshBtn.addEventListener('click', fetchCounts);
+		resetAllBtn.addEventListener('click', async ()=>{
+			if(!confirm('Reset all counts?')) return;
+			resetAllBtn.disabled = true;
+			try{
+				const r = await fetch('/reset', {method:'POST'});
+				if(!r.ok) throw new Error('reset-all failed');
+				await fetchCounts();
+			}catch(e){ alert('Reset failed') }
+			resetAllBtn.disabled = false;
+		});
+
+		async function assignName(kid){
+			const currentName = document.querySelector(`tr[data-kid="${kid}"] .kid`)?.textContent || '';
+			const name = prompt(`Assign a name for Kid ${kid}:`, currentName.startsWith('Kid ') ? '' : currentName);
+			if(!name) return;
+			try{
+				const r = await fetch('/assign_name', {
+					method: 'POST',
+					headers: {'Content-Type':'application/json'},
+					body: JSON.stringify({kid: Number(kid), name: name.trim()})
+				});
+				if(!r.ok){
+					const err = await r.json().catch(()=>null);
+					throw new Error(err?.detail || 'assign failed');
+				}
+				await fetchCounts();
+			}catch(e){
+				alert('Name assignment failed: ' + e.message);
+			}
+		}
+
+		// initial poll
+		fetchCounts();
+		setInterval(fetchCounts, 1000);
+	</script>
+</body>
+</html>
